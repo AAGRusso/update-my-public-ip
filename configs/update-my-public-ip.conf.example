@@ -3,6 +3,9 @@
 #   1. ./update-my-public-ip.conf (alongside executable)
 #   2. /etc/update-my-public-ip.conf (system-wide)
 
+# Debug mode (logs detailed info to log file)
+Debug=false
+
 # Cloudflare API
 APIToken="your_api_token_here"
 ZoneID="your_zone_id_here"

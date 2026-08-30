@@ -15,7 +15,16 @@ type DNSRecord struct {
 	Proxied bool
 }
 
+func DebugLog(debug bool, format string, a ...interface{}) {
+	if !debug {
+		return
+	}
+	msg := fmt.Sprintf(format, a...)
+	fmt.Printf("[DEBUG] %s\n", msg)
+}
+
 type Config struct {
+	Debug        bool
 	APIToken     string
 	ZoneID       string
 	IPServiceURL string
@@ -125,6 +134,8 @@ func loadFromFile(path string) (Config, error) {
 		val = strings.Trim(val, "\"")
 
 		switch key {
+		case "Debug":
+			cfg.Debug = val == "true"
 		case "APIToken":
 			cfg.APIToken = val
 		case "ZoneID":
@@ -213,6 +224,9 @@ func applyDefaults(cfg *Config) {
 }
 
 func applyEnvOverrides(cfg *Config) {
+	if v := os.Getenv("CF_DEBUG"); v != "" {
+		cfg.Debug = v == "true"
+	}
 	if v := os.Getenv("CF_API_TOKEN"); v != "" {
 		cfg.APIToken = v
 	}

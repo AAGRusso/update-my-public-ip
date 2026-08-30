@@ -7,7 +7,8 @@ import (
 )
 
 func TestLoadFromFile(t *testing.T) {
-	content := `APIToken="test_token_12345"
+	content := `Debug=true
+APIToken="test_token_12345"
 ZoneID="test_zone_id"
 Record1_ID="record_123"
 Record1_Name="test.example.com"
@@ -37,6 +38,9 @@ WebhookURL="https://hooks.example.com/test"
 
 	if cfg.APIToken != "test_token_12345" {
 		t.Errorf("APIToken = %q, want %q", cfg.APIToken, "test_token_12345")
+	}
+	if !cfg.Debug {
+		t.Error("Debug should be true")
 	}
 	if cfg.ZoneID != "test_zone_id" {
 		t.Errorf("ZoneID = %q, want %q", cfg.ZoneID, "test_zone_id")

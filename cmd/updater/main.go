@@ -31,7 +31,7 @@ func main() {
 	logFilePath := filepath.Join(getBaseDir(), cfg.LogFileName)
 
 	if *daemon {
-		runDaemon(cfg, logFilePath)
+		runDaemon(cfg, logFilePath, *configPath)
 	} else {
 		runOnce(cfg, logFilePath)
 	}
@@ -42,14 +42,25 @@ func loadConfig(configPath string) config.Config {
 	var err error
 
 	if configPath != "" {
+		config.DebugLog(true, "Leyendo config desde: %s", configPath)
 		cfg, err = config.LoadFrom(configPath)
 	} else {
+		config.DebugLog(true, "Buscando config en: ./%s, /etc/%s", config.ConfigFileName, config.ConfigFileName)
 		cfg, err = config.Load()
 	}
 
 	if err != nil {
 		log.Fatalf("Error cargando config: %v", err)
 	}
+
+	config.DebugLog(cfg.Debug, "Config cargada correctamente")
+	config.DebugLog(cfg.Debug, "  ZoneID: %s", cfg.ZoneID)
+	config.DebugLog(cfg.Debug, "  IPServiceURL: %s", cfg.IPServiceURL)
+	config.DebugLog(cfg.Debug, "  Interval: %d min", cfg.Interval)
+	config.DebugLog(cfg.Debug, "  MaxRetries: %d", cfg.MaxRetries)
+	config.DebugLog(cfg.Debug, "  Records: %d", len(cfg.Records))
+	config.DebugLog(cfg.Debug, "  Debug: %v", cfg.Debug)
+
 	return cfg
 }
 
@@ -59,58 +70,92 @@ func getBaseDir() string {
 }
 
 func runOnce(cfg config.Config, logFilePath string) {
+	config.DebugLog(cfg.Debug, "Modo ejecución única")
 	ipFile := filepath.Join(getBaseDir(), cfg.IPFileName)
 	notifiers := notify.BuildNotifiers(cfg)
 
 	doUpdate(cfg, ipFile, logFilePath, notifiers)
 }
 
-func runDaemon(cfg config.Config, logFilePath string) {
+func runDaemon(cfg config.Config, logFilePath, configPath string) {
+	config.DebugLog(cfg.Debug, "Modo daemon, intervalo: %d min", cfg.Interval)
 	logToFile(logFilePath, fmt.Sprintf("Modo daemon iniciado, intervalo: %d min", cfg.Interval))
 
 	ticker := time.NewTicker(time.Duration(cfg.Interval) * time.Minute)
 	defer ticker.Stop()
 
-	ipFile := filepath.Join(getBaseDir(), cfg.IPFileName)
-	notifiers := notify.BuildNotifiers(cfg)
-
 	for range ticker.C {
+		cfg = reloadConfig(cfg, configPath)
+		ipFile := filepath.Join(getBaseDir(), cfg.IPFileName)
+		notifiers := notify.BuildNotifiers(cfg)
 		doUpdate(cfg, ipFile, logFilePath, notifiers)
 	}
 }
 
+func reloadConfig(currentCfg config.Config, configPath string) config.Config {
+	var cfg config.Config
+	var err error
+
+	if configPath != "" {
+		cfg, err = config.LoadFrom(configPath)
+	} else {
+		cfg, err = config.Load()
+	}
+
+	if err != nil {
+		config.DebugLog(currentCfg.Debug, "Error recargando config: %v, usando config anterior", err)
+		return currentCfg
+	}
+
+	config.DebugLog(cfg.Debug, "Config recargada correctamente")
+	return cfg
+}
+
 func doUpdate(cfg config.Config, ipFile, logFilePath string, notifiers []notify.Notifier) {
+	config.DebugLog(cfg.Debug, "Obteniendo IP pública desde %s", cfg.IPServiceURL)
 	currentIP, err := network.GetPublicIP(cfg.IPServiceURL, cfg.MaxRetries)
 	if err != nil {
 		msg := "ERROR obteniendo IP: " + err.Error()
+		config.DebugLog(cfg.Debug, "%s", msg)
 		logToFile(logFilePath, msg)
 		notify.NotifyAll(notifiers, notify.FormatErrorMessage("*global*", err.Error()))
 		return
 	}
+	config.DebugLog(cfg.Debug, "IP pública obtenida: %s", currentIP)
 
+	config.DebugLog(cfg.Debug, "Leyendo última IP conocida desde %s", ipFile)
 	lastIP, _ := os.ReadFile(ipFile)
 	lastIPStr := strings.TrimSpace(string(lastIP))
+	config.DebugLog(cfg.Debug, "Última IP conocida: %s", lastIPStr)
 
 	if currentIP == lastIPStr {
+		config.DebugLog(cfg.Debug, "Sin cambios de IP")
 		return
 	}
+	config.DebugLog(cfg.Debug, "IP cambió: %s -> %s, actualizando registros", lastIPStr, currentIP)
 
 	for _, rec := range cfg.Records {
+		config.DebugLog(cfg.Debug, "Actualizando registro %s (%s)", rec.Name, rec.ID)
 		err := cloudflare.UpdateDNSRecord(cfg, rec, currentIP)
 		if err != nil {
 			msg := fmt.Sprintf("ERROR API [%s]: %s", rec.Name, err.Error())
+			config.DebugLog(cfg.Debug, "%s", msg)
 			logToFile(logFilePath, msg)
 			notify.NotifyAll(notifiers, notify.FormatErrorMessage(rec.Name, err.Error()))
 			continue
 		}
 
 		msg := fmt.Sprintf("EXITO [%s]: %s -> %s", rec.Name, lastIPStr, currentIP)
+		config.DebugLog(cfg.Debug, "%s", msg)
 		logToFile(logFilePath, msg)
 		notify.NotifyAll(notifiers, notify.FormatSuccessMessage(rec.Name, lastIPStr, currentIP))
 	}
 
 	if err := os.WriteFile(ipFile, []byte(currentIP), 0644); err != nil {
+		config.DebugLog(cfg.Debug, "Error guardando IP: %v", err)
 		logToFile(logFilePath, "WARNING: no se pudo guardar IP: "+err.Error())
+	} else {
+		config.DebugLog(cfg.Debug, "IP guardada en %s", ipFile)
 	}
 }
 

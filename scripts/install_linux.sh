@@ -32,10 +32,14 @@ echo "Binary installed to /usr/local/bin/${APP_NAME}"
 # Install config if not exists
 if [ ! -f "$CONFIG_FILE" ]; then
     SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-    EXAMPLE="$(dirname "$SCRIPT_DIR")/configs/${APP_NAME}.conf.example"
-    if [ -f "$EXAMPLE" ]; then
-        install -m 600 "$EXAMPLE" "$CONFIG_FILE"
+    CONF_SRC="$(dirname "$SCRIPT_DIR")/configs/${APP_NAME}.conf"
+    EXAMPLE_SRC="$(dirname "$SCRIPT_DIR")/configs/${APP_NAME}.conf.example"
+    if [ -f "$CONF_SRC" ]; then
+        install -m 600 "$CONF_SRC" "$CONFIG_FILE"
         echo "Config installed to ${CONFIG_FILE}"
+    elif [ -f "$EXAMPLE_SRC" ]; then
+        install -m 600 "$EXAMPLE_SRC" "$CONFIG_FILE"
+        echo "Config (example) installed to ${CONFIG_FILE}"
         echo "IMPORTANT: Edit ${CONFIG_FILE} with your Cloudflare credentials"
     fi
 else
