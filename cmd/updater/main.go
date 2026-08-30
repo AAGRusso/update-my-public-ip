@@ -86,6 +86,9 @@ func runDaemon(cfg config.Config, logFilePath, configPath string) {
 
 	for range ticker.C {
 		cfg = reloadConfig(cfg, configPath)
+		if cfg.Debug {
+			logToFile(logFilePath, "[DEBUG] Config recargada")
+		}
 		ipFile := filepath.Join(getBaseDir(), cfg.IPFileName)
 		notifiers := notify.BuildNotifiers(cfg)
 		doUpdate(cfg, ipFile, logFilePath, notifiers)
@@ -129,6 +132,9 @@ func doUpdate(cfg config.Config, ipFile, logFilePath string, notifiers []notify.
 	config.DebugLog(cfg.Debug, "Última IP conocida: %s", lastIPStr)
 
 	if currentIP == lastIPStr {
+		if cfg.Debug {
+			logToFile(logFilePath, fmt.Sprintf("[DEBUG] CHECK: IP actual %s, sin cambios", currentIP))
+		}
 		config.DebugLog(cfg.Debug, "Sin cambios de IP")
 		return
 	}

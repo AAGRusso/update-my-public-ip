@@ -70,7 +70,7 @@ GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -trimpath -o update-my-publi
 | Paquete | Responsabilidad |
 |---------|----------------|
 | `cmd/updater` | Entry point, parseo de args, orquestación |
-| `internal/config` | Carga de config, validación, env vars |
+| `internal/config` | Carga de config, validación, env vars, debug logging |
 | `internal/cloudflare` | Comunicación con API Cloudflare |
 | `internal/network` | Obtención de IP pública |
 | `internal/notify` | Sistema de notificaciones extensible |
@@ -83,7 +83,7 @@ GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -trimpath -o update-my-publi
 3. Validar config
 4. Ejecutar:
    - info → mostrar config y salir
-   - daemon → loop con ticker
+   - daemon → loop con ticker (re-lee config en cada ciclo)
    - default → ejecución única
 5. Obtener IP pública (con retry)
 6. Comparar con última IP conocida
@@ -91,6 +91,51 @@ GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -trimpath -o update-my-publi
    - Actualizar en Cloudflare (con retry)
    - Notificar (éxito o error grave)
 8. Guardar IP conocida
+```
+
+### Modo daemon y re-leeída de config
+
+En modo daemon (`-d`), el config se re-lee en cada ciclo del ticker:
+
+```go
+for range ticker.C {
+    cfg = reloadConfig(cfg, configPath)  // Recargar config
+    doUpdate(cfg, ipFile, logFilePath, notifiers)
+}
+```
+
+Si hay error releyendo el config, se usa el anterior y se registra en el log.
+
+Esto permite cambiar opciones como `Debug`, `Interval`, o records sin reiniciar el daemon.
+
+### Modo Debug
+
+Cuando `Debug=true`:
+
+1. **Salida por consola**: Logs `[DEBUG]` con detalles del funcionamiento
+2. **Archivo de log**: Entradas adicionales para monitoreo:
+   - `Config recargada` — en cada ciclo del daemon
+   - `CHECK: IP actual X, sin cambios` — cuando la IP no cambia
+   - `EXITO: X -> Y` — cuando la IP cambia y se actualiza
+
+La función `DebugLog()` solo imprime en consola si `debug=true`:
+
+```go
+func DebugLog(debug bool, format string, a ...interface{}) {
+    if !debug {
+        return
+    }
+    msg := fmt.Sprintf(format, a...)
+    fmt.Printf("[DEBUG] %s\n", msg)
+}
+```
+
+Para escribir al archivo de log en modo debug:
+
+```go
+if cfg.Debug {
+    logToFile(logFilePath, "[DEBUG] Config recargada")
+}
 ```
 
 ### Configuración
@@ -157,7 +202,7 @@ go test ./internal/config/...
 
 | Paquete | Cobertura |
 |---------|-----------|
-| `config` | Parsing, quotes, comments, env vars, validación, records |
+| `config` | Parsing, quotes, comments, env vars, validación, records, debug |
 | `network` | Mock HTTP server, retry, errores |
 | `notify` | Mock HTTP, envío, errores |
 | `cloudflare` | Estructura de request, manejo de errores |
@@ -188,8 +233,6 @@ go run ./cmd/updater -c /path/to/config.conf
 
 - [ ] Soporte para registros AAAA (IPv6)
 - [ ] Modo dry-run (simular sin actualizar)
-- [ ] Logging a stdout en modo daemon
 - [ ] Health check endpoint (HTTP)
 - [ ] Métricas Prometheus
-- [ ] Configuración via YAML/TOML
 - [ ] Soporte Docker (multi-stage build)

@@ -6,6 +6,8 @@ Actualizador dinámico de registros DNS en Cloudflare (DDNS). Obtiene la IP púb
 
 - Soporte para múltiples registros DNS
 - Modo daemon con loop interno (`-d`)
+- Re-lee config en cada ciclo (sin reiniciar daemon)
+- Modo debug con logging detallado
 - Notificaciones por Telegram y webhook genérico
 - Variables de entorno con prioridad sobre config file
 - Retry exponencial en errores de red/API
@@ -32,22 +34,32 @@ Los binarios se generan en `bin/`:
 - `bin/update-my-public-ip` (Linux)
 - `bin/update-my-public-ip.exe` (Windows)
 
+### Instalar en Linux
+
+```bash
+sudo bash scripts/install_linux.sh
+```
+
+Esto instala el binario en `/usr/local/bin/` y crea un servicio systemd con timer.
+
+### Instalar en Windows
+
+```powershell
+.\scripts\install_windows.ps1
+```
+
 ## Configuración
 
 El archivo de configuración se busca en este orden:
 1. `./update-my-public-ip.conf` (junto al ejecutable)
 2. `/etc/update-my-public-ip.conf` (configuración global)
 
-Crea o edita el archivo basándote en el ejemplo:
-
-```bash
-cp configs/update-my-public-ip.conf.example update-my-public-ip.conf
-nano update-my-public-ip.conf
-```
-
 ### Configuración completa
 
 ```conf
+# Debug mode (logs detallados en el archivo de log)
+Debug=false
+
 # Cloudflare API
 APIToken="tu_api_token"
 ZoneID="tu_zone_id"
@@ -94,6 +106,7 @@ Las variables de entorno tienen prioridad sobre el config file:
 
 | Variable | Equivalente en config |
 |----------|----------------------|
+| `CF_DEBUG` | Debug |
 | `CF_API_TOKEN` | APIToken |
 | `CF_ZONE_ID` | ZoneID |
 | `CF_IP_SERVICE_URL` | IPServiceURL |
@@ -121,30 +134,12 @@ Las variables de entorno tienen prioridad sobre el config file:
 ./update-my-public-ip -d
 ```
 
+En modo daemon, el config se re-lee en cada ciclo. Puedes cambiar opciones como `Debug`, `Interval`, o records sin reiniciar el daemon.
+
 ### Ver configuración actual
 
 ```bash
 ./update-my-public-ip -info
-```
-
-Salida de ejemplo:
-
-```
---- update-my-public-ip v2.0 - Config Info ---
-Config search:   update-my-public-ip.conf, /etc/update-my-public-ip.conf
-Zone ID:         c272c790fbb9d657fb062aac06273010
-API Token:       cfat_2j...4bce
-IP Service:      https://api.ipify.org
-Interval:        5 min
-Max Retries:     3
-Last IP file:    ip_lastip.txt
-Log file:        ip_updates.log
-DNS Records:     1
-  Record1:       juanma.gosub.es (75487803cbc...) proxied=false
-Telegram:        false
-Webhook:         false
-Last known IP:   51.210.26.1
-Current IP:      85.120.33.10
 ```
 
 ### Config file alternativo
@@ -153,19 +148,24 @@ Current IP:      85.120.33.10
 ./update-my-public-ip -c /ruta/otro/config.conf
 ```
 
-## Programar ejecución periódica
+## Modo Debug
 
-### Linux (systemd timer)
+Cuando `Debug=true` en el config, el programa escribe entradas detalladas en el log:
 
-```bash
-sudo bash scripts/install_linux.sh
+```
+[2026-08-30 10:42:23] Modo daemon iniciado, intervalo: 5 min
+[2026-08-30 10:47:23] [DEBUG] Config recargada
+[2026-08-30 10:47:23] [DEBUG] CHECK: IP actual 83.38.106.160, sin cambios
+[2026-08-30 10:52:23] [DEBUG] Config recargada
+[2026-08-30 10:52:23] EXITO [juanma.gosub.es]: 83.38.106.160 -> 85.120.33.10
 ```
 
-### Windows (Task Scheduler)
-
-```powershell
-.\scripts\install_windows.ps1
-```
+| Entrada | Descripción |
+|---------|-------------|
+| `Config recargada` | Se releyó el config correctamente |
+| `CHECK: IP actual X, sin cambios` | IP no cambió, sin actualización |
+| `EXITO [dominio]: X -> Y` | IP actualizada exitosamente |
+| `ERROR ...` | Error obteniendo IP o actualizando DNS |
 
 ## Notificaciones
 
@@ -201,6 +201,29 @@ NotifyWebhook=true
 WebhookURL="https://hooks.slack.com/services/..."
 ```
 
+## Programar ejecución periódica
+
+### Linux (systemd timer)
+
+```bash
+sudo bash scripts/install_linux.sh
+```
+
+Comandos útiles:
+
+```bash
+sudo systemctl status update-my-public-ip.timer   # Ver estado del timer
+sudo systemctl start update-my-public-ip.service   # Ejecutar ahora
+sudo journalctl -u update-my-public-ip             # Ver logs del sistema
+sudo nano /etc/update-my-public-ip.conf            # Editar config
+```
+
+### Windows (Task Scheduler)
+
+```powershell
+.\scripts\install_windows.ps1
+```
+
 ## Archivos generados
 
 | Archivo | Descripción |
@@ -218,3 +241,4 @@ WebhookURL="https://hooks.slack.com/services/..."
 | `Status 403` | Token sin permisos |
 | `Status 404` | ZoneID o RecordID incorrectos |
 | Sin cambios (pero IP cambió) | Verificar permisos de escritura en `ip_lastip.txt` |
+| Log no se actualiza | Verificar que `Debug=true` o que la IP haya cambiado |
