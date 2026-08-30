@@ -1,0 +1,37 @@
+# update-my-public-ip configuration
+# Config search order:
+#   1. ./update-my-public-ip.conf (alongside executable)
+#   2. /etc/update-my-public-ip.conf (system-wide)
+
+# Cloudflare API
+APIToken="your_api_token_here"
+ZoneID="your_zone_id_here"
+
+# IP service URL to get the current public IP address
+IPServiceURL="https://api.ipify.org"
+
+# Update interval in minutes (used by daemon mode -d)
+Interval=5
+
+# Max retries on network/API errors
+MaxRetries=3
+
+# Files
+IPFileName="ip_lastip.txt"
+LogFileName="ip_updates.log"
+
+# DNS Records (sequential: Record1, Record2, ...)
+Record1_ID="your_record_id_here"
+Record1_Name="subejemplo.dominio.com"
+Record1_Proxied=false
+
+# Record2_ID="another_record_id"
+# Record2_Name="api.dominio.com"
+# Record2_Proxied=true
+
+# Notifications (optional)
+NotifyTelegram=false
+TelegramBotToken=""
+TelegramChatID=""
+NotifyWebhook=false
+WebhookURL=""

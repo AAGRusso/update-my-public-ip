@@ -1,0 +1,6 @@
+bin/
+*.exe
+ip_lastip.txt
+ip_updates.log
+update-my-public-ip.conf
+openc.sh
